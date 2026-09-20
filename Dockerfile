@@ -9,6 +9,11 @@ FROM base AS deps
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
 
+# Pin npm to the same major version used to generate package-lock.json.
+# Different npm majors can resolve optional peer deps differently, which makes
+# `npm ci` reject an otherwise-valid lockfile with "out of sync" errors.
+RUN npm install -g npm@11
+
 # Install dependencies based on the preferred package manager
 COPY package.json yarn.lock* package-lock.json* pnpm-lock.yaml* ./
 RUN \
