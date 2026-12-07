@@ -7,13 +7,14 @@
       "Bash(ls:*)",
       "Read(./**)",
       "Edit(./trabajo/**)",
-      "Edit(./marca/**)",
+      "Edit(./clientes/**)",
       "Write(./trabajo/**)",
-      "Write(./marca/**)"
+      "Write(./clientes/**)"
     ],
     "deny": [
       "Edit(./entrada/**)",
-      "Write(./entrada/**)"
+      "Write(./entrada/**)",
+      "Read(./config.json)"
     ]
   }
 }
