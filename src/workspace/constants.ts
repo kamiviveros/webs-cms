@@ -68,6 +68,7 @@ export interface BlockTypeInfo {
 
 export const BLOCK_TYPES: BlockTypeInfo[] = [
   { type: 'text', label: 'Texto', description: 'Empieza a escribir con texto simple.', icon: 'Aa', keywords: ['text', 'texto', 'parrafo', 'plain'] },
+  { type: 'meeting', label: 'Notas de reunión IA', description: 'Transcribe una llamada y resúmela con IA.', icon: '🎙️', keywords: ['meeting', 'reunion', 'transcripcion', 'llamada', 'ia', 'ai', 'grabar', 'resumen', 'acta'] },
   { type: 'page', label: 'Página', description: 'Inserta una subpágina dentro de esta.', icon: '📄', keywords: ['page', 'pagina', 'subpagina'] },
   { type: 'todo', label: 'Lista de tareas', description: 'Haz seguimiento de tareas con casillas.', icon: '☑', keywords: ['todo', 'tarea', 'check', 'checkbox'], shortcut: '[]' },
   { type: 'h1', label: 'Encabezado 1', description: 'Título de sección grande.', icon: 'H1', keywords: ['h1', 'heading', 'titulo', 'encabezado'], shortcut: '#' },
@@ -87,6 +88,7 @@ export const PROPERTY_TYPES: { type: PropertyType; label: string; icon: string }
   { type: 'text', label: 'Texto', icon: '≡' },
   { type: 'number', label: 'Número', icon: '#' },
   { type: 'select', label: 'Selección', icon: '◉' },
+  { type: 'person', label: 'Persona', icon: '👤' },
   { type: 'checkbox', label: 'Casilla', icon: '☑' },
   { type: 'date', label: 'Fecha', icon: '📅' },
 ]

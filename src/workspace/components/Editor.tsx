@@ -14,9 +14,11 @@ import {
   splitAtCaret,
 } from '../caret'
 import { BLOCK_TYPES, type BlockTypeInfo, COLORS, normalize, TEXT_TYPES } from '../constants'
+import { emptyMeeting } from '../meeting'
 import { newBlock, useStore } from '../store'
 import type { Block, BlockColor, BlockType, Page } from '../types'
 import { Editable } from './Editable'
+import { MeetingBlock } from './MeetingBlock'
 import { EmojiPicker } from './Pickers'
 import { type Anchor, anchorOf, MenuItem, Popover } from './Popover'
 
@@ -191,6 +193,11 @@ export function Editor({
 
   const removeBlock = (id: string) => commit(blocksRef.current.filter((b) => b.id !== id))
 
+  /** Deleting a link to a sub-page moves the sub-page to the trash; links elsewhere are just removed. */
+  const trashLinkedChild = (b: Block) => {
+    if (b.type === 'page' && b.pageId && store.state.pages[b.pageId]?.parentId === page.id) store.trashPage(b.pageId)
+  }
+
   const convertBlock = (id: string, type: BlockType | 'database') => {
     const list = blocksRef.current
     const idx = list.findIndex((b) => b.id === id)
@@ -227,9 +234,12 @@ export function Editor({
       store.navigate(childId)
       return
     }
-    if (type === 'divider') {
+    if (type === 'divider' || type === 'meeting') {
       const next = [...list]
-      next[idx] = { ...block, type: 'divider', html: '' }
+      next[idx] =
+        type === 'meeting'
+          ? { ...block, type: 'meeting', html: '', meeting: emptyMeeting(htmlToText(block.html).trim() || page.title) }
+          : { ...block, type: 'divider', html: '' }
       const after = next[idx + 1]
       if (after && after.type === 'text' && !after.html) {
         commit(next)
@@ -469,7 +479,14 @@ export function Editor({
         return
       }
       if (!TEXT_TYPES.has(prev.type)) {
-        if (prev.type === 'page' && prev.pageId) store.trashPage(prev.pageId)
+        // Never wipe a meeting (transcript) with a stray Backspace.
+        if (prev.type === 'meeting') {
+          if (!textLen) {
+            removeBlock(block.id)
+          }
+          return
+        }
+        trashLinkedChild(prev)
         removeBlock(prev.id)
         focus(block.id, 'start')
         return
@@ -678,6 +695,12 @@ export function Editor({
       if (block) insertAfter(id, newBlock({ indent: block.indent + 1 }))
     },
     navigate: (pid: string) => store.navigate(pid),
+    insertBlocksAfter: (id: string, blocks: Block[]) => {
+      const list = [...blocksRef.current]
+      const idx = list.findIndex((b) => b.id === id)
+      list.splice(idx + 1, 0, ...blocks)
+      commit(list)
+    },
   }
   const handlersRef = useRef(handlers)
   handlersRef.current = handlers
@@ -730,6 +753,7 @@ export function Editor({
           hasChildren={hasChildren[b.id]}
           childPage={b.pageId ? store.state.pages[b.pageId] : undefined}
           drop={drop?.id === b.id ? drop.pos : null}
+          pageId={page.id}
           api={api}
           register={register}
         />
@@ -777,7 +801,10 @@ export function Editor({
             setMenu(null)
             const list = blocksRef.current
             const idx = list.findIndex((b) => b.id === menuBlock.id)
-            if (menuBlock.type === 'page' && menuBlock.pageId) store.trashPage(menuBlock.pageId)
+            if (menuBlock.type === 'meeting' && menuBlock.meeting?.transcript.length) {
+              if (!window.confirm('¿Eliminar esta reunión con su transcripción y resumen?')) return
+            }
+            trashLinkedChild(menuBlock)
             const next = list.filter((b) => b.id !== menuBlock.id)
             commit(next.length ? next : [newBlock()])
             const neighbour = next[Math.max(0, idx - 1)]
@@ -829,6 +856,7 @@ type Api = {
   addBelow: (id: string) => void
   addChild: (id: string) => void
   navigate: (pageId: string) => void
+  insertBlocksAfter: (id: string, blocks: Block[]) => void
 }
 
 const BlockRow = memo(function BlockRow({
@@ -837,10 +865,12 @@ const BlockRow = memo(function BlockRow({
   hasChildren,
   childPage,
   drop,
+  pageId,
   api,
   register,
 }: {
   block: Block
+  pageId: string
   number?: number
   hasChildren: boolean
   childPage?: Page
@@ -959,6 +989,16 @@ const BlockRow = memo(function BlockRow({
       break
     case 'divider':
       body = <div className="ws-divider"><hr /></div>
+      break
+    case 'meeting':
+      body = (
+        <MeetingBlock
+          block={block}
+          pageId={pageId}
+          onChange={(patch) => api.updateBlock(block.id, patch)}
+          onInsertAfter={(blocks) => api.insertBlocksAfter(block.id, blocks)}
+        />
+      )
       break
     case 'page':
       body = (

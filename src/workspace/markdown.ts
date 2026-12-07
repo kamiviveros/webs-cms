@@ -69,6 +69,32 @@ export function pageToMarkdown(page: Page, state: WorkspaceState): string {
       case 'code':
         out.push('```', text, '```')
         break
+      case 'meeting': {
+        const m = b.meeting
+        if (!m) break
+        out.push(`## 🎙️ ${m.title || 'Reunión'}`)
+        if (m.summary) {
+          out.push('', m.summary.overview)
+          if (m.summary.keyPoints.length) out.push('', '### Puntos clave', ...m.summary.keyPoints.map((k) => `- ${k}`))
+          if (m.summary.decisions.length) out.push('', '### Decisiones', ...m.summary.decisions.map((k) => `- ${k}`))
+          if (m.summary.actionItems.length)
+            out.push(
+              '',
+              '### Acciones',
+              ...m.summary.actionItems.map(
+                (a) => `- [${a.done ? 'x' : ' '}] ${a.task}${a.owner ? ` (${a.owner})` : ''}${a.due ? ` — ${a.due}` : ''}`,
+              ),
+            )
+        }
+        if (m.transcript.length) {
+          out.push('', '### Transcripción')
+          for (const l of m.transcript) {
+            const s = Math.floor(l.at / 1000)
+            out.push(`- \`${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}\` **${l.speaker}:** ${l.text}`)
+          }
+        }
+        break
+      }
       case 'page': {
         const child = b.pageId ? state.pages[b.pageId] : undefined
         if (child) out.push(`${pad}📄 ${child.title || 'Sin título'}`)

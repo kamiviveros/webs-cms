@@ -3,7 +3,8 @@
 import React, { useRef, useState } from 'react'
 
 import { normalize } from '../constants'
-import { useStore } from '../store'
+import { HOME, useStore } from '../store'
+import { TEMPLATES } from '../templates'
 import type { Page } from '../types'
 import { type Anchor, anchorOf, MenuItem, Popover } from './Popover'
 
@@ -74,6 +75,14 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
       </div>
 
       <div className="ws-side-actions">
+        <button
+          type="button"
+          className={`ws-side-item ${state.currentId === HOME ? 'active' : ''}`}
+          onClick={() => store.navigate(HOME)}
+        >
+          <span className="ws-side-icon">🏠</span>
+          <span>Inicio</span>
+        </button>
         <button type="button" className="ws-side-item" onClick={onSearch}>
           <span className="ws-side-icon">🔍</span>
           <span>Buscar</span>
@@ -90,6 +99,18 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
         <button type="button" className="ws-side-item" onClick={newRootPage}>
           <span className="ws-side-icon">✚</span>
           <span>Nueva página</span>
+        </button>
+        <button
+          type="button"
+          className="ws-side-item"
+          onClick={() => {
+            const id = store.createPage(null)
+            TEMPLATES.find((t) => t.id === 'meeting')!.apply(store, id)
+            store.navigate(id)
+          }}
+        >
+          <span className="ws-side-icon">🎙️</span>
+          <span>Nueva reunión</span>
         </button>
       </div>
 

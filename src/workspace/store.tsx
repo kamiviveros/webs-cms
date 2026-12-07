@@ -15,6 +15,9 @@ import type { Block, Page, WorkspaceState } from './types'
 
 const STORAGE_KEY = 'workspace-v1'
 
+/** Pseudo page id for the "Inicio" dashboard. */
+export const HOME = '__home'
+
 export const uid = (): string =>
   Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
 
@@ -51,6 +54,8 @@ type Updater = (s: WorkspaceState) => WorkspaceState
 
 export interface Store {
   state: WorkspaceState
+  /** Latest state, safe to read from timers and async callbacks. */
+  getState: () => WorkspaceState
   setState: (fn: Updater) => void
   createPage: (parentId: string | null, partial?: Partial<Page>, opts?: { link?: boolean }) => string
   updatePage: (id: string, patch: Partial<Page> | ((p: Page) => Partial<Page>)) => void
@@ -130,8 +135,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const initial = load()
     const fromHash = readHash()
-    if (fromHash && initial.pages[fromHash]) initial.currentId = fromHash
-    if (!initial.currentId || !initial.pages[initial.currentId]) {
+    if (fromHash && (initial.pages[fromHash] || fromHash === HOME)) initial.currentId = fromHash
+    if (!initial.currentId || (!initial.pages[initial.currentId] && initial.currentId !== HOME)) {
       initial.currentId = initial.rootIds.find((id) => !initial.pages[id]?.trashed) ?? null
     }
     stateRef.current = initial
@@ -166,7 +171,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const onPop = () => {
       const id = readHash()
-      if (id) setStateRaw((s) => (s && s.pages[id] ? { ...s, currentId: id } : s))
+      if (id) setStateRaw((s) => (s && (s.pages[id] || id === HOME) ? { ...s, currentId: id } : s))
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -393,6 +398,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     return {
       state,
+      getState: () => stateRef.current ?? state,
       setState,
       createPage,
       updatePage,

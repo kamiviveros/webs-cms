@@ -1,5 +1,6 @@
 import { COVERS } from './constants'
-import type { Block, Page, Property, WorkspaceState } from './types'
+import { HOME } from './store'
+import type { Block, Page, Property, TranscriptLine, WorkspaceState } from './types'
 
 let n = 0
 const id = (p: string) => `${p}-${(++n).toString(36)}`
@@ -35,6 +36,19 @@ export function createSeed(): WorkspaceState {
   const guide = 'guide'
   const tasks = 'tasks'
   const notes = 'notes'
+  const meeting = 'meeting-demo'
+  const transcript: TranscriptLine[] = [
+    ['Ana', 'Bueno, empecemos. El objetivo de hoy es cerrar el plan para el lanzamiento de la nueva web.'],
+    ['Luis', 'El dominio ya está configurado y el servidor de producción está listo desde el lunes.'],
+    ['Marta', 'El diseño de la página de inicio está al ochenta por ciento, me faltan las versiones para móvil.'],
+    ['Ana', 'Perfecto. ¿Llegamos a lanzar el día quince o lo movemos?'],
+    ['Luis', 'Si Marta termina el móvil esta semana, el quince es viable.'],
+    ['Marta', 'Sí, me encargo de terminar el diseño móvil antes del viernes.'],
+    ['Ana', 'Entonces decidimos mantener el lanzamiento el día quince.'],
+    ['Ana', 'Luis, ¿puedes preparar el plan de pruebas y enviarlo al equipo?'],
+    ['Luis', 'Claro, lo envío el miércoles.'],
+    ['Ana', 'Yo escribo el artículo del blog del lanzamiento y se lo paso a Marta para las imágenes.'],
+  ].map(([speaker, text], i) => ({ id: id('t'), at: i * 22000 + 4000, speaker, text }))
   const journal = 'journal'
 
   const schema: Property[] = [
@@ -58,26 +72,35 @@ export function createSeed(): WorkspaceState {
         { id: 'high', name: 'Alta', color: 'red' },
       ],
     },
+    {
+      id: 'owner',
+      name: 'Responsable',
+      type: 'person',
+      options: [
+        { id: 'ana', name: 'Ana', color: 'purple' },
+        { id: 'luis', name: 'Luis', color: 'blue' },
+        { id: 'marta', name: 'Marta', color: 'orange' },
+      ],
+    },
     { id: 'due', name: 'Fecha límite', type: 'date' },
-    { id: 'done', name: 'Revisado', type: 'checkbox' },
   ]
 
   const today = new Date()
   const iso = (d: number) => new Date(today.getTime() + d * 86400000).toISOString().slice(0, 10)
 
   const rows: Page[] = [
-    { t: 'Diseñar la página de inicio', i: '🎨', s: 'doing', p: 'high', d: 2 },
-    { t: 'Escribir el artículo del blog', i: '✍️', s: 'todo', p: 'mid', d: 5 },
-    { t: 'Revisar comentarios del cliente', i: '💬', s: 'todo', p: 'high', d: 1 },
-    { t: 'Configurar el dominio', i: '🌍', s: 'done', p: 'low', d: -3 },
-    { t: 'Preparar la presentación', i: '📊', s: 'doing', p: 'mid', d: 7 },
+    { t: 'Diseñar la página de inicio', i: '🎨', s: 'doing', p: 'high', d: 2, o: 'marta' },
+    { t: 'Escribir el artículo del blog', i: '✍️', s: 'todo', p: 'mid', d: 5, o: 'ana' },
+    { t: 'Revisar comentarios del cliente', i: '💬', s: 'todo', p: 'high', d: -1, o: 'luis' },
+    { t: 'Configurar el dominio', i: '🌍', s: 'done', p: 'low', d: -3, o: 'luis' },
+    { t: 'Preparar la presentación', i: '📊', s: 'doing', p: 'mid', d: 0, o: 'ana' },
   ].map((r, i) =>
     page({
       id: `row-${i}`,
       title: r.t,
       icon: r.i,
       parentId: tasks,
-      props: { status: r.s, priority: r.p, due: iso(r.d), done: r.s === 'done' },
+      props: { status: r.s, priority: r.p, due: iso(r.d), owner: r.o },
       blocks: [b('text', 'Añade aquí los detalles de la tarea.')],
     }),
   )
@@ -92,6 +115,7 @@ export function createSeed(): WorkspaceState {
       children: [guide, tasks],
       blocks: [
         b('callout', 'Este es tu espacio de trabajo. Todo lo que escribas se guarda automáticamente en este navegador.', { icon: '💡', color: 'yellow' }),
+        b('callout', 'Novedades para gestionar proyectos: el panel <b>🏠 Inicio</b> reúne tus tareas vencidas y pendientes, las bases de datos tienen <b>calendario, filtros y progreso</b>, y las <b>🎙️ notas de reunión</b> transcriben la llamada y la resumen con IA.', { icon: '✨', color: 'purple' }),
         b('h2', 'Primeros pasos'),
         b('todo', 'Haz clic en cualquier parte y empieza a escribir', { checked: true }),
         b('todo', 'Escribe <code>/</code> para ver todos los tipos de bloque'),
@@ -162,6 +186,44 @@ export function createSeed(): WorkspaceState {
       ],
     }),
     page({
+      id: meeting,
+      title: 'Reunión de lanzamiento (ejemplo)',
+      icon: '🎙️',
+      blocks: [
+        b('h3', 'Agenda'),
+        b('bullet', 'Estado del diseño y la infraestructura'),
+        b('bullet', 'Fecha de lanzamiento'),
+        b('meeting', '', {
+          meeting: {
+            title: 'Reunión de lanzamiento',
+            date: Date.now() - 86400000,
+            durationMs: 230000,
+            lang: 'es-ES',
+            transcript,
+            summary: {
+              source: 'example',
+              createdAt: Date.now() - 86400000,
+              overview:
+                'El equipo revisó el estado del lanzamiento de la nueva web. La infraestructura está lista y el diseño avanza; se mantiene la fecha de lanzamiento del día 15 si el diseño móvil se termina esta semana.',
+              keyPoints: [
+                'Dominio y servidor de producción listos desde el lunes.',
+                'Diseño de la página de inicio al 80 %; faltan las versiones móviles.',
+                'El lanzamiento del día 15 depende de terminar el diseño móvil esta semana.',
+              ],
+              decisions: ['Mantener el lanzamiento el día 15.'],
+              actionItems: [
+                { task: 'Terminar el diseño móvil de la página de inicio', owner: 'Marta', due: iso(3) },
+                { task: 'Preparar el plan de pruebas y enviarlo al equipo', owner: 'Luis', due: iso(1) },
+                { task: 'Escribir el artículo del blog del lanzamiento', owner: 'Ana' },
+              ],
+            },
+          },
+        }),
+        b('h3', 'Notas'),
+        b('text', ''),
+      ],
+    }),
+    page({
       id: journal,
       title: 'Diario personal',
       icon: '🌱',
@@ -174,11 +236,11 @@ export function createSeed(): WorkspaceState {
     version: 1,
     name: 'Mi espacio de trabajo',
     pages: Object.fromEntries(pages.map((p) => [p.id, p])),
-    rootIds: [welcome, notes, journal],
+    rootIds: [welcome, meeting, notes, journal],
     theme: 'light',
     sidebarWidth: 248,
     sidebarOpen: true,
     expanded: { [welcome]: true },
-    currentId: welcome,
+    currentId: HOME,
   }
 }

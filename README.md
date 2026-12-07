@@ -73,5 +73,16 @@ Un editor de notas estilo Notion que vive en `src/workspace/` y se sirve en `/wo
 - Páginas anidadas en la barra lateral (arrastrar para reordenar o anidar), favoritos, papelera con restauración, búsqueda (`Ctrl/⌘ + K`) y modo oscuro.
 - Editor por bloques: texto, encabezados, listas, tareas, desplegables, citas, destacados, divisores, código y subpáginas.
 - Menú `/`, atajos de Markdown (`#`, `-`, `1.`, `[]`, `>`, `"`, `---`, ` ``` `), `Tab`/`Shift+Tab` para anidar, barra de formato al seleccionar texto, arrastrar bloques con el asa `⋮⋮`.
-- Bases de datos con vista de tabla y tablero (kanban), propiedades de texto, número, selección, casilla y fecha.
+- Bases de datos con vistas de tabla, tablero (kanban) y calendario (arrastrar para reprogramar); propiedades de texto, número, selección, persona, casilla y fecha; filtros, orden, búsqueda, barra de progreso y aviso de tareas vencidas.
+- **Inicio**: panel con tareas vencidas, de hoy y de los próximos 7 días de todas las bases, reuniones recientes y casillas pendientes en cualquier página.
+- **Plantillas** (reunión, proyecto con su base de tareas, retrospectiva y plan semanal) al crear una página en blanco.
 - Iconos, portadas, exportación a Markdown y copia de seguridad en JSON.
+
+### Notas de reunión con transcripción
+
+El bloque **Notas de reunión IA** (menú `/` o "Nueva reunión" en la barra lateral) transcribe la llamada en directo, guarda la transcripción y genera un resumen con puntos clave, decisiones y acciones.
+
+- La transcripción en directo usa el reconocimiento de voz del navegador (Chrome, Edge o Safari). Capta el micrófono, no el audio de los demás participantes: para llamadas, lo más fiable es **⋯ → Importar transcripción** y pegar o subir el `.vtt`, `.srt` o `.txt` que exportan Zoom, Google Meet o Teams (se conservan los nombres y las marcas de tiempo).
+- No distingue voces automáticamente: elige quién habla con los botones "Habla:" mientras transcribes, o renombra a una persona después.
+- El resumen lo genera Claude en el servidor (`src/app/(workspace)/workspace/api/summarize/route.ts`). Para activarlo, inicia sesión con `ant auth login` o define `ANTHROPIC_API_KEY` en el entorno del servidor. Sin credenciales se genera un resumen básico sin IA y se avisa en el bloque.
+- Las acciones del resumen se pueden enviar a cualquier base de tareas (con responsable, fecha y enlace a la reunión) o insertar como casillas en la página.

@@ -11,6 +11,7 @@ import type { Page } from '../types'
 import { Database, PropertyValue } from './Database'
 import { Editable } from './Editable'
 import { Editor, type EditorHandle } from './Editor'
+import { isBlankPage, TEMPLATES } from '../templates'
 import { CoverPicker, EmojiPicker } from './Pickers'
 import { type Anchor, anchorOf, MenuItem, Popover } from './Popover'
 
@@ -249,7 +250,23 @@ export function PageView({ page }: { page: Page }) {
         {page.kind === 'database' ? (
           <Database page={page} />
         ) : (
-          <Editor page={page} handleRef={editorHandle} />
+          <>
+            <Editor page={page} handleRef={editorHandle} />
+            {isBlankPage(page.blocks) && !parentDb && page.children.length === 0 && (
+              <div className="ws-templates">
+                <div className="ws-muted ws-templates-label">Empieza con una plantilla</div>
+                {TEMPLATES.map((t) => (
+                  <button type="button" key={t.id} className="ws-template" onClick={() => t.apply(store, page.id)}>
+                    <span className="ws-template-icon">{t.icon}</span>
+                    <span>
+                      <span className="ws-template-name">{t.name}</span>
+                      <span className="ws-muted ws-template-desc">{t.description}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
 

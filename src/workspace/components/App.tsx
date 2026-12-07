@@ -4,7 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react'
 
 import { htmlToText } from '../caret'
 import { normalize } from '../constants'
-import { StoreProvider, useStore } from '../store'
+import { HOME, StoreProvider, useStore } from '../store'
+import { Home } from './Home'
 import type { Page } from '../types'
 import { PageView, timeAgo, Topbar } from './PageView'
 import { Sidebar } from './Sidebar'
@@ -44,14 +45,37 @@ function Shell() {
   }, [store])
 
   useEffect(() => {
-    document.title = page ? `${page.icon ? `${page.icon} ` : ''}${page.title || 'Sin título'}` : state.name
+    document.title = page
+      ? `${page.icon ? `${page.icon} ` : ''}${page.title || 'Sin título'}`
+      : state.currentId === HOME
+        ? `Inicio · ${state.name}`
+        : state.name
   }, [page?.title, page?.icon, state.name]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="ws-root">
       {state.sidebarOpen && <Sidebar onSearch={() => setSearch(true)} />}
       <main className="ws-main">
-        {page ? (
+        {state.currentId === HOME ? (
+          <>
+            <div className="ws-topbar">
+              {!state.sidebarOpen && (
+                <button
+                  type="button"
+                  className="ws-icon-btn"
+                  title="Abrir barra lateral"
+                  onClick={() => store.setState((s) => ({ ...s, sidebarOpen: true }))}
+                >
+                  ☰
+                </button>
+              )}
+              <span className="ws-crumb">🏠 Inicio</span>
+            </div>
+            <div className="ws-scroll">
+              <Home />
+            </div>
+          </>
+        ) : page ? (
           <>
             <Topbar page={page} />
             <div className="ws-scroll">
