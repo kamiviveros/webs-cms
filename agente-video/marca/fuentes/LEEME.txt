@@ -1,0 +1,1 @@
+Archivos de tipografía (.ttf/.otf) de tu marca. El agente puede descargarlos por ti.

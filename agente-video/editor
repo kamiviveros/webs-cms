@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Lanzador del agente: usa el entorno de Python del instalador si existe.
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$DIR" || exit 1
+if [ -x "$DIR/.venv/bin/python" ]; then PY="$DIR/.venv/bin/python"
+elif [ -x "$DIR/.venv/Scripts/python.exe" ]; then PY="$DIR/.venv/Scripts/python.exe"
+elif command -v python3 >/dev/null 2>&1; then PY=python3
+else PY=python; fi
+export PYTHONIOENCODING=utf-8 PYTHONUTF8=1
+exec "$PY" "$DIR/herramientas/editor.py" "$@"

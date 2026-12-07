@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./editor:*)",
+      "Bash(ffmpeg:*)",
+      "Bash(ffprobe:*)",
+      "Bash(ls:*)",
+      "Read(./**)",
+      "Edit(./trabajo/**)",
+      "Edit(./marca/**)",
+      "Write(./trabajo/**)",
+      "Write(./marca/**)"
+    ],
+    "deny": [
+      "Edit(./entrada/**)",
+      "Write(./entrada/**)"
+    ]
+  }
+}

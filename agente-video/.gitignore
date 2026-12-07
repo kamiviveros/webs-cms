@@ -1,0 +1,17 @@
+.venv/
+trabajo/
+entrada/*
+!entrada/LEEME.txt
+entrega/*
+!entrega/LEEME.txt
+marca/*
+!marca/marca.ejemplo.json
+!marca/fuentes/
+marca/fuentes/*
+!marca/fuentes/LEEME.txt
+!marca/sonidos/
+marca/sonidos/*
+!marca/sonidos/LEEME.txt
+herramientas/sonidos/
+__pycache__/
+.DS_Store

@@ -1,0 +1,1 @@
+Opcional: tus propios efectos con estos nombres: pop.wav, whoosh.wav, swoosh.wav, ding.wav, click.wav

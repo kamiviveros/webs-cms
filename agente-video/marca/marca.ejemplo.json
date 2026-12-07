@@ -1,0 +1,20 @@
+{
+  "nombre": "Ana Coach",
+  "logo": "marca/logo.png",
+  "logo_posicion": "arriba-izquierda",
+  "colores": {
+    "texto": "#FFFFFF",
+    "resaltado": "#FFD400",
+    "acento": "#FF3B5C",
+    "borde": "#000000",
+    "caja": "#111111"
+  },
+  "fuente": "Montserrat",
+  "mayusculas": true,
+  "estilo": "animado",
+  "palabras_por_linea": 3,
+  "sonidos": true,
+  "volumen_sonidos": 0.35,
+  "idioma": "es",
+  "modelo_transcripcion": "small"
+}
