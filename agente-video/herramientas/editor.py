@@ -718,9 +718,9 @@ DIRECCIONES = {
 SONIDO_POR_GRAFICO = {
     "titulo": "whoosh", "caja": "pop", "notificacion": "ding", "flecha": "swoosh",
     "circulo": "pop", "subrayado": "click", "texto": None,
-    "imagen": "whoosh", "clip": "whoosh",
+    "imagen": "whoosh", "clip": "whoosh", "superposicion": None,
 }
-TIPOS_SUPERPUESTOS = {"imagen", "clip"}
+TIPOS_SUPERPUESTOS = {"imagen", "clip", "superposicion"}
 
 
 def color_marca(col: dict, valor: str | None, defecto: str) -> str:
@@ -1099,11 +1099,12 @@ def mezclar_audio(eventos: list[tuple[float, str]], marca: dict, plan: dict, d: 
 # ------------------------------------------- imágenes y clips superpuestos
 
 def resolver_recurso(d: Path, marca: dict, archivo: str) -> Path:
-    for base in (d, d / "recursos", marca["_dir"], RAIZ):
+    for base in (d, d / "recursos", marca["_dir"], marca["_dir"] / "plantillas", RAIZ):
         p = base / archivo
         if p.exists():
             return p
-    fallar(f"No encuentro el recurso '{archivo}' (búscalo en trabajo/<nombre>/recursos/).")
+    fallar(f"No encuentro el recurso '{archivo}' (búscalo en trabajo/<nombre>/recursos/ "
+           f"o en la carpeta plantillas/ del cliente).")
     return Path()
 
 
@@ -1123,14 +1124,29 @@ def superposiciones(info: dict, plan: dict, d: Path, marca: dict, primer_indice:
         if dur <= 0.05:
             continue
         ruta = resolver_recurso(d, marca, g["archivo"])
-        modo = g.get("modo", "completa")
-        if g["tipo"] == "imagen":
+        es_video = ruta.suffix.lower() in EXT_VIDEO
+        tipo = g["tipo"]
+        modo = g.get("modo", "pantalla" if tipo == "superposicion" else "completa")
+        if not es_video:
             entradas += ["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.3f}", "-i", rel(ruta)]
         else:
-            entradas += ["-stream_loop", "-1", "-ss", f"{float(g.get('desde', 0)):.3f}",
-                         "-t", f"{dur:.3f}", "-i", rel(ruta)]
-        cadena = [f"fps={fps}"] if g["tipo"] == "clip" else []
-        if modo == "completa":
+            if ruta.suffix.lower() == ".webm":
+                entradas += ["-c:v", "libvpx-vp9"]  # conserva la transparencia de los .webm
+            repetir = g.get("repetir", tipo == "clip")
+            entradas += (["-stream_loop", "-1"] if repetir else []) + [
+                "-ss", f"{float(g.get('desde', 0)):.3f}", "-t", f"{dur:.3f}", "-i", rel(ruta)]
+        cadena = [f"fps={fps}"] if es_video else []
+        if tipo == "superposicion":
+            # plantilla del cliente (PNG/MOV/WEBM con transparencia): sin bordes ni zoom
+            if modo == "pantalla":
+                cadena += [f"scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos", "setsar=1"]
+                x_expr, y_expr = "(main_w-overlay_w)/2", "(main_h-overlay_h)/2"
+            else:
+                tw = par(W * float(g.get("tam", 0.5)))
+                cadena += [f"scale={tw}:-2:flags=lanczos", "setsar=1"]
+                cx, cy = int(float(g.get("x", 0.5)) * W), int(float(g.get("y", 0.5)) * H)
+                x_expr, y_expr = f"{cx}-overlay_w/2", f"{cy}-overlay_h/2"
+        elif modo == "completa":
             zoom = float(g.get("zoom", 0.08 if g["tipo"] == "imagen" else 0))
             cadena += [f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos",
                        f"crop={W}:{H}", "setsar=1"]
@@ -1147,10 +1163,10 @@ def superposiciones(info: dict, plan: dict, d: Path, marca: dict, primer_indice:
             cx, cy = L.px(g.get("x", L.centro_x), g.get("y", 0.4))
             x_expr, y_expr = f"{cx}-overlay_w/2", f"{cy}-overlay_h/2"
         fade = 0.18 if animado else 0.3
-        if g.get("transicion", "fundido") == "corte":
+        if g.get("transicion", "corte" if tipo == "superposicion" and es_video else "fundido") == "corte":
             fade = 0.0
         cadena += ["format=yuva420p"]
-        if fade:
+        if fade and dur > 2 * fade:
             cadena += [f"fade=t=in:st=0:d={fade}:alpha=1",
                        f"fade=t=out:st={max(0, dur - fade):.3f}:d={fade}:alpha=1"]
         cadena += [f"setpts=PTS-STARTPTS+{a:.3f}/TB"]
@@ -1208,16 +1224,64 @@ def construir_filtro(d: Path, info: dict, marca: dict, plan: dict, pal: list[dic
     return ";".join(filtros), entradas, sonidos
 
 
+def piezas_fijas(d: Path, marca: dict, plan: dict) -> dict[str, dict]:
+    """Intro y cierre del cliente (o del plan). Acepta "archivo" o {"archivo":..., "duracion":...}."""
+    piezas = {}
+    for clave in ("intro", "cierre"):
+        valor = plan.get(clave, marca.get(clave))
+        if not valor:
+            continue
+        cfg = {"archivo": valor} if isinstance(valor, str) else dict(valor)
+        ruta = resolver_recurso(d, marca, cfg["archivo"])
+        if ruta.suffix.lower() in EXT_IMAGEN:
+            cfg.update({"ruta": ruta, "imagen": True, "duracion": float(cfg.get("duracion", 2.5)), "audio": False})
+        else:
+            i = info_video(ruta)
+            cfg.update({"ruta": ruta, "imagen": False, "duracion": i["duracion"], "audio": i["tiene_audio"]})
+        piezas[clave] = cfg
+    return piezas
+
+
 def cmd_render(args) -> None:
     revisar_ffmpeg()
     d = carpeta(args.nombre)
     info, marca, plan, pal = cargar_trabajo(d)
     filtro, entradas, sonidos = construir_filtro(d, info, marca, plan, pal)
     audio = mezclar_audio(sonidos if marca.get("sonidos", True) else [], marca, plan, d)
-    (d / "filtro_render.txt").write_text(filtro, encoding="utf-8")
     idx_audio = 1 + sum(1 for x in entradas if x == "-i")
-    cmd = ["ffmpeg", "-y", "-v", "error", "-stats", "-i", info["archivo"], *entradas, "-i", rel(audio),
-           "-filter_complex_script", rel(d / "filtro_render.txt"), "-map", "[v]", "-map", f"{idx_audio}:a",
+    entradas += ["-i", rel(audio)]
+    mapa_v, mapa_a = "[v]", f"{idx_audio}:a"
+    piezas = piezas_fijas(d, marca, plan)
+    duracion_total = info["duracion"] + sum(p["duracion"] for p in piezas.values())
+    if piezas:
+        W, H, fps = info["ancho"], info["alto"], info["fps"]
+        fmt_a = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
+        partes = []
+        filtro += f";[{idx_audio}:a]{fmt_a}[a_main]"
+        idx = idx_audio + 1
+        for clave in ("intro", "cierre"):
+            if clave not in piezas:
+                continue
+            pz = piezas[clave]
+            if pz["imagen"]:
+                entradas += ["-loop", "1", "-framerate", str(fps), "-t", f"{pz['duracion']:.3f}", "-i", rel(pz["ruta"])]
+            else:
+                entradas += ["-i", rel(pz["ruta"])]
+            filtro += (f";[{idx}:v]scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,"
+                       f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps={fps},format=yuv420p[v_{clave}]")
+            if pz["audio"]:
+                filtro += f";[{idx}:a]{fmt_a}[a_{clave}]"
+            else:
+                filtro += f";anullsrc=r=48000:cl=stereo,atrim=duration={pz['duracion']:.3f}[a_{clave}]"
+            partes.append(clave)
+            idx += 1
+        orden = (["intro"] if "intro" in partes else []) + ["main"] + (["cierre"] if "cierre" in partes else [])
+        etiquetas = "".join(f"[v_{o}][a_{o}]" if o != "main" else "[v][a_main]" for o in orden)
+        filtro += f";{etiquetas}concat=n={len(orden)}:v=1:a=1[vfin][afin]"
+        mapa_v, mapa_a = "[vfin]", "[afin]"
+    (d / "filtro_render.txt").write_text(filtro, encoding="utf-8")
+    cmd = ["ffmpeg", "-y", "-v", "error", "-stats", "-i", info["archivo"], *entradas,
+           "-filter_complex_script", rel(d / "filtro_render.txt"), "-map", mapa_v, "-map", mapa_a,
            "-r", str(info["fps"]), "-fps_mode", "cfr"]
     if args.rapido:
         destino = d / "vista_previa.mp4"
@@ -1233,7 +1297,8 @@ def cmd_render(args) -> None:
                 "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart", rel(destino)]
     print("🎬 Renderizando...")
     ejecutar(cmd, silencioso=False)
-    print(f"\n✅ Listo: {rel(destino)}  ({fmt_t(info['duracion'])}, {info['ancho']}x{info['alto']}, {info['fps']:g} fps)")
+    extra = f" con {' y '.join(piezas)}" if piezas else ""
+    print(f"\n✅ Listo: {rel(destino)}  ({fmt_t(duracion_total)}{extra}, {info['ancho']}x{info['alto']}, {info['fps']:g} fps)")
 
 
 def cmd_captura(args) -> None:
@@ -1273,6 +1338,14 @@ def hoja_contactos(imagenes: list[Path], destino: Path, celda: tuple[int, int] =
     shutil.rmtree(tmp, ignore_errors=True)
 
 
+def detectar_cambios(archivo: str, umbral: float) -> list[float]:
+    """Instantes (s) donde cambia la escena."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", archivo, "-vf",
+                        f"scale=320:-2,select='gt(scene,{umbral})',showinfo", "-f", "null", "-"],
+                       cwd=RAIZ, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return [float(x) for x in re.findall(r"pts_time:([\d.]+)", r.stderr)]
+
+
 def cmd_escenas(args) -> None:
     """Detecta cambios de escena y crea una hoja de contactos para 'ver' el material."""
     revisar_ffmpeg()
@@ -1281,10 +1354,7 @@ def cmd_escenas(args) -> None:
     info = leer_json(d / ("info_cortado.json" if usar_cortado else "info.json"))
     if not info["tiene_video"]:
         fallar("Este trabajo es solo audio: no hay escenas que mirar.")
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", info["archivo"], "-vf",
-                        f"scale=320:-2,select='gt(scene,{args.umbral})',showinfo", "-f", "null", "-"],
-                       cwd=RAIZ, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    cambios = [float(x) for x in re.findall(r"pts_time:([\d.]+)", r.stderr)]
+    cambios = detectar_cambios(info["archivo"], args.umbral)
     dur = info["duracion"]
     limites = [0.0] + [c for c in cambios if 0.3 < c < dur - 0.3] + [dur]
     escenas = [(limites[i], limites[i + 1]) for i in range(len(limites) - 1) if limites[i + 1] - limites[i] > 0.2]
@@ -1318,6 +1388,192 @@ def cmd_escenas(args) -> None:
     for i, (a, b) in enumerate(muestras, 1):
         print(f"   {i:>2}. {fmt_t(a)}–{fmt_t(b)}  ({b - a:.1f}s)")
     print("Abre la hoja (o cada imagen de trabajo/<nombre>/escenas/) para ver qué pasa en cada escena.")
+
+
+# ------------------------------------------------- referencias y estilo visual
+
+def pixeles(archivo: Path, tiempos: list[float] | None, lado: int = 48) -> np.ndarray:
+    """Píxeles RGB (N x 3) de una imagen o de varios fotogramas de un video, a baja resolución."""
+    bloques = []
+    for t in (tiempos or [None]):
+        cmd = ["ffmpeg", "-v", "error"] + (["-ss", f"{t:.3f}"] if t is not None else []) + [
+            "-i", rel(archivo), "-frames:v", "1", "-vf",
+            f"scale={lado}:{lado}:force_original_aspect_ratio=decrease", "-f", "rawvideo", "-pix_fmt", "rgba", "-"]
+        r = subprocess.run(cmd, cwd=RAIZ, capture_output=True)
+        if r.returncode == 0 and r.stdout:
+            px = np.frombuffer(r.stdout, np.uint8).reshape(-1, 4)
+            bloques.append(px[px[:, 3] > 128][:, :3])  # ignora lo transparente
+    return np.concatenate(bloques).astype(np.float32) if bloques else np.zeros((0, 3), np.float32)
+
+
+def paleta(px: np.ndarray, k: int = 6) -> list[tuple[str, float]]:
+    """Colores dominantes (k-means simple). Devuelve [(#hex, proporción)]."""
+    if len(px) < k:
+        return []
+    rng = np.random.default_rng(0)
+    centros = px[rng.choice(len(px), k, replace=False)]
+    for _ in range(15):
+        dist = ((px[:, None, :] - centros[None, :, :]) ** 2).sum(axis=2)
+        grupo = dist.argmin(axis=1)
+        for j in range(k):
+            if (grupo == j).any():
+                centros[j] = px[grupo == j].mean(axis=0)
+    cuenta = np.bincount(grupo, minlength=k) / len(px)
+    out: list[tuple[str, float]] = []
+    for j in np.argsort(-cuenta):
+        c = centros[j]
+        if any(np.abs(c - np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)])).sum() < 40 for h, _ in out):
+            continue
+        out.append(("#%02X%02X%02X" % tuple(int(v) for v in c), round(float(cuenta[j]), 3)))
+    return out
+
+
+def muestra_paleta(colores: list[tuple[str, float]], destino: Path) -> None:
+    if not colores:
+        return
+    ancho = 600
+    franjas = []
+    for hexc, prop in colores:
+        w = max(20, int(ancho * prop / sum(p for _, p in colores)))
+        franjas.append(np.tile(np.array([int(hexc[i:i + 2], 16) for i in (1, 3, 5)], np.uint8), (80, w, 1)))
+    img = np.concatenate(franjas, axis=1)
+    tmp = destino.with_suffix(".ppm")
+    with open(tmp, "wb") as f:
+        f.write(f"P6 {img.shape[1]} {img.shape[0]} 255\n".encode() + img.tobytes())
+    ejecutar(["ffmpeg", "-y", "-v", "error", "-i", rel(tmp), rel(destino)])
+    tmp.unlink()
+
+
+def analizar_un_archivo(ruta: Path, destino: Path, transcribir_voz: bool, marca: dict) -> dict:
+    destino.mkdir(parents=True, exist_ok=True)
+    ext = ruta.suffix.lower()
+    res: dict = {"archivo": rel(ruta), "carpeta_analisis": rel(destino)}
+    if ext in EXT_IMAGEN:
+        r = ejecutar(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
+                      "stream=width,height,pix_fmt", "-of", "json", str(ruta)])
+        st = json.loads(r.stdout)["streams"][0]
+        px = pixeles(ruta, None, 96)
+        colores = paleta(px)
+        muestra_paleta(colores, destino / "paleta.png")
+        transparencia = any(x in st.get("pix_fmt", "") for x in ("rgba", "ya", "pal8")) and \
+            len(px) < 0.97 * (96 * 96)
+        res.update({"tipo": "imagen", "ancho": st["width"], "alto": st["height"], "paleta": colores,
+                    "transparencia": transparencia})
+        return res
+
+    info = info_video(ruta)
+    res.update({"tipo": "video" if info["tiene_video"] else "audio", "duracion": round(info["duracion"], 2)})
+    if info["tiene_video"]:
+        dur = info["duracion"]
+        cambios = [c for c in detectar_cambios(rel(ruta), 0.3) if 0.2 < c < dur - 0.2]
+        tomas = np.diff([0.0] + cambios + [dur])
+        res.update({
+            "resolucion": f"{info['ancho']}x{info['alto']}", "fps": info["fps"],
+            "formato": "vertical" if info["vertical"] else "horizontal",
+            "cortes_de_plano": len(cambios),
+            "duracion_media_plano_s": round(float(tomas.mean()), 2),
+            "cortes_por_minuto": round(len(cambios) / max(dur, 1) * 60, 1),
+        })
+        # hoja de contactos de todo el video (una imagen por plano, máx. 18)
+        mitad = [(a + b) / 2 for a, b in zip([0.0] + cambios, cambios + [dur])]
+        if len(mitad) < 8:
+            mitad = list(np.linspace(dur * 0.05, dur * 0.95, 8))
+        if len(mitad) > 18:
+            mitad = [mitad[int(i * len(mitad) / 18)] for i in range(18)]
+        fotos = []
+        for i, t in enumerate(mitad, 1):
+            pth = destino / f"plano_{i:02d}_{t:06.2f}.jpg"
+            ejecutar(["ffmpeg", "-y", "-v", "error", "-ss", f"{t:.3f}", "-i", rel(ruta), "-frames:v", "1",
+                      "-vf", "scale=540:-2", "-q:v", "3", rel(pth)])
+            fotos.append(pth)
+        celda = (200, 356) if info["vertical"] else (320, 180)
+        hoja_contactos(fotos, destino / "hoja.png", celda, 6 if info["vertical"] else 4)
+        # el gancho: primeros 3 segundos, cada 0.5 s
+        gancho = []
+        for i, t in enumerate(np.arange(0, min(3.01, dur), 0.5)):
+            pth = destino / f"_gancho_{i:02d}.jpg"
+            ejecutar(["ffmpeg", "-y", "-v", "error", "-ss", f"{t:.3f}", "-i", rel(ruta), "-frames:v", "1",
+                      "-vf", "scale=540:-2", "-q:v", "3", rel(pth)])
+            gancho.append(pth)
+        hoja_contactos(gancho, destino / "gancho.png", celda, len(gancho))
+        for g in gancho:
+            g.unlink()
+        colores = paleta(pixeles(ruta, list(np.linspace(dur * 0.05, dur * 0.95, 10)), 64))
+        muestra_paleta(colores, destino / "paleta.png")
+        res["paleta"] = colores
+        res["imagenes"] = {"hoja": rel(destino / "hoja.png"), "gancho": rel(destino / "gancho.png"),
+                           "paleta": rel(destino / "paleta.png")}
+    if info["tiene_audio"]:
+        wav = destino / "_audio16k.wav"
+        extraer_audio(ruta, wav, 16000, 1)
+        data, sr = leer_wav(wav)
+        x = data[:, 0].astype(np.float32) / 32768
+        res["volumen_medio_db"] = round(float(20 * np.log10(np.sqrt((x ** 2).mean()) + 1e-9)), 1)
+        if transcribir_voz:
+            tmp_d = destino
+            (tmp_d / "audio16k.wav").write_bytes(wav.read_bytes())
+            pal = transcribir(ruta, tmp_d, marca, None)["palabras"]
+            (tmp_d / "audio16k.wav").unlink()
+            (destino / "transcripcion.txt").write_text(texto_con_tiempos(pal), encoding="utf-8")
+            if pal:
+                minutos = max(0.1, (pal[-1]["fin"] - pal[0]["inicio"]) / 60)
+                res["palabras_por_minuto"] = round(len(pal) / minutos)
+                res["primeras_palabras"] = " ".join(w["w"] for w in pal[:20])
+                res["transcripcion"] = rel(destino / "transcripcion.txt")
+        wav.unlink()
+    return res
+
+
+def cmd_analizar_referencias(args) -> None:
+    """Analiza videos e imágenes de referencia para que el agente aprenda un estilo."""
+    revisar_ffmpeg()
+    cliente = resolver_cliente(args.cliente)
+    marca = cargar_marca(cliente)
+    base = marca["_dir"]
+    if args.archivos:
+        archivos = [Path(a) if Path(a).is_absolute() else (Path.cwd() / a) for a in args.archivos]
+    else:
+        archivos = [p for carpeta_ref in ("referencias", "plantillas") for p in sorted((base / carpeta_ref).rglob("*"))
+                    if p.is_file() and p.suffix.lower() in EXT_VIDEO | EXT_IMAGEN | EXT_AUDIO
+                    and "_analisis" not in p.parts]
+    if not archivos:
+        print(f"No hay referencias. Pon videos/imágenes en {rel(base / 'referencias')}/anteriores, "
+              f"{rel(base / 'referencias')}/inspiracion o {rel(base / 'plantillas')}.")
+        return
+    salida_base = base / "referencias" / "_analisis"
+    indice_p = salida_base / "indice.json"
+    indice = leer_json(indice_p) if indice_p.exists() else {}
+    for ruta in archivos:
+        if not ruta.exists():
+            fallar(f"No existe {ruta}")
+        clave = rel(ruta)
+        if clave in indice and not args.repetir:
+            print(f"↺ {clave} (ya analizado; usa --repetir para rehacerlo)")
+            continue
+        partes = ruta.relative_to(base).parts if ruta.resolve().is_relative_to(base.resolve()) else ("otros",)
+        categoria = partes[1] if len(partes) > 2 and partes[0] == "referencias" else partes[0]
+        print(f"🔍 Analizando {clave} ...")
+        res = analizar_un_archivo(ruta, salida_base / slug(f"{categoria}-{ruta.stem}"), args.transcribir, marca)
+        res["categoria"] = {"anteriores": "video anterior de la marca", "inspiracion": "inspiración (otra marca)",
+                            "plantillas": "plantilla / gráfica de la marca"}.get(categoria, categoria)
+        indice[clave] = res
+        escribir_json(indice_p, indice)
+    print(f"\n=== REFERENCIAS DE {cliente} ===")
+    for clave, r in indice.items():
+        print(f"\n• {clave}  [{r['categoria']}]")
+        if r["tipo"] == "imagen":
+            print(f"  imagen {r['ancho']}x{r['alto']} · transparencia: {'sí (se puede usar como superposición)' if r['transparencia'] else 'no'}")
+        if r.get("duracion"):
+            print(f"  {r['tipo']} {r.get('resolucion', '')} · {fmt_t(r['duracion'])}"
+                  + (f" · {r['cortes_por_minuto']} cortes/min · plano medio {r['duracion_media_plano_s']} s"
+                     if "cortes_por_minuto" in r else ""))
+        if r.get("palabras_por_minuto"):
+            print(f"  voz: {r['palabras_por_minuto']} palabras/min · empieza: «{r['primeras_palabras']}»")
+        if r.get("paleta"):
+            print("  colores: " + ", ".join(f"{h} ({p:.0%})" for h, p in r["paleta"]))
+        print(f"  mirar: {r['carpeta_analisis']}/" + (" (hoja.png, gancho.png, paleta.png)" if r["tipo"] == "video" else ""))
+    print(f"\nGuía de estilo del cliente: {rel(base / 'estilo.md')} "
+          f"({'existe' if (base / 'estilo.md').exists() else 'NO existe todavía: escríbela'})")
 
 
 # ----------------------------------------------- búsqueda de imágenes y clips
@@ -1647,7 +1903,7 @@ def cmd_nuevo_cliente(args) -> None:
     dd = dir_cliente(s)
     if (dd / "marca.json").exists():
         fallar(f"El cliente '{s}' ya existe (edita {rel(dd / 'marca.json')}).")
-    for sub in ("fuentes", "sonidos", "musica"):
+    for sub in ("fuentes", "sonidos", "musica", "plantillas", "referencias/anteriores", "referencias/inspiracion"):
         (dd / sub).mkdir(parents=True, exist_ok=True)
     marca = {k: v for k, v in MARCA_POR_DEFECTO.items()}
     marca["nombre"] = args.nombre
@@ -1662,6 +1918,8 @@ def cmd_marca(args) -> None:
     print(json.dumps({k: v for k, v in m.items() if not k.startswith("_")}, ensure_ascii=False, indent=2))
     if m.get("logo") and not ruta_cliente(m, m["logo"]):
         print(f"⚠️  El logo '{m['logo']}' no existe en {rel(m['_dir'])}.")
+    guia = m["_dir"] / "estilo.md"
+    print(f"Guía de estilo: {rel(guia) if guia.exists() else 'NO EXISTE (analiza referencias y escríbela)'}")
     fuentes = list((m["_dir"] / "fuentes").glob("*.[ot]tf"))
     print(f"Tipografías en la carpeta del cliente: {', '.join(f.name for f in fuentes) or '(ninguna; se usará la del sistema)'}")
 
@@ -1759,6 +2017,13 @@ def main() -> None:
     a.add_argument("--cada", type=float, help="tomar una imagen cada N segundos")
     a.add_argument("--original", action="store_true", help="usar el video original aunque ya esté cortado")
     a.set_defaults(f=cmd_escenas)
+
+    a = s.add_parser("analizar-referencias", help="analizar videos e imágenes de referencia de un cliente")
+    a.add_argument("archivos", nargs="*", help="archivos concretos (por defecto todo referencias/ y plantillas/)")
+    a.add_argument("--cliente")
+    a.add_argument("--transcribir", action="store_true", help="transcribir la voz (ritmo y ganchos)")
+    a.add_argument("--repetir", action="store_true", help="volver a analizar aunque ya esté hecho")
+    a.set_defaults(f=cmd_analizar_referencias)
 
     a = s.add_parser("buscar", help="buscar imágenes o clips de apoyo (Pexels / Pixabay)")
     a.add_argument("nombre")

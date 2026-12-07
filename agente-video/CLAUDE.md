@@ -41,7 +41,10 @@ errores crudos; explícale qué pasa con palabras sencillas.
      - **Tomas sin voz**: imágenes/video sin nadie hablando, que se acompañan
        con textos sobreimpresos (y música si quiere).
    - **¿Formato?** Si no lo dice, usa el del cliente (normalmente 9:16).
-5. Sigue el flujo de ese tipo de video.
+5. **Lee la guía de estilo del cliente** (`clientes/<cliente>/estilo.md`) antes
+   de editar y síguela. Si no existe pero hay referencias sin analizar, hazlo
+   primero (ver "Referencias y guía de estilo").
+6. Sigue el flujo de ese tipo de video.
 
 ## Configuración de un cliente nuevo
 
@@ -73,11 +76,76 @@ errores crudos; explícale qué pasa con palabras sencillas.
 8. Calidad: `alta` (por defecto) o `maxima` (archivos más pesados, para
    clientes muy exigentes o material 4K).
 
+9. ¿Tiene videos anteriores, videos de otras marcas que le gusten, plantillas
+   o gráficas? Que los ponga en las carpetas del cliente (ver "Referencias y
+   guía de estilo") y analízalos: es la mejor forma de capturar su estilo.
+
 Edita `clientes/<nombre>/marca.json` (mira `clientes/_ejemplo/marca.json`).
 `logo` es la ruta dentro de la carpeta del cliente (ej. `"logo.png"`).
 `fuente` es el nombre de la familia tal como aparece en el sistema (ej.
 "Montserrat", "Bebas Neue"), no el del archivo. Confírmale que quedó guardado.
 Si te pide cambiar algo de un cliente más tarde, editas su `marca.json`.
+
+## Referencias y guía de estilo
+
+Cada cliente tiene estas carpetas para enseñarte su estilo:
+
+| Carpeta | Qué va | Para qué sirve |
+|---------|--------|----------------|
+| `clientes/<c>/referencias/anteriores/` | Videos ya publicados de la marca | Copiar **su** estilo: colores, letra, posición y forma de los subtítulos, ritmo, tipo de gráficos, cómo arrancan |
+| `clientes/<c>/referencias/inspiracion/` | Videos de otras marcas que le gustan | Tomar **ideas** de ritmo, estructura y recursos. Nunca copiar su logo, sus textos, sus colores de marca ni su contenido |
+| `clientes/<c>/plantillas/` | Gráficas, PNG con transparencia (rótulos, marcos, stickers), tarjeta de cierre, intro/outro en video, posts | Usarlas **tal cual** en los videos y sacar de ellas la paleta y el estilo gráfico |
+
+1. `./editor analizar-referencias --cliente <c>` analiza todo lo nuevo
+   (`--transcribir` para también analizar la voz: ritmo y frases de gancho;
+   tarda más). Por cada archivo te da: duración, cortes por minuto, duración
+   media de los planos, paleta de colores, palabras por minuto, cómo empieza,
+   y si una imagen tiene transparencia. Además crea en
+   `clientes/<c>/referencias/_analisis/<archivo>/`:
+   `hoja.png` (todo el video, un fotograma por plano), `gancho.png` (los
+   primeros 3 segundos, cada medio segundo) y `paleta.png`.
+2. **Abre y mira** esas imágenes (y las plantillas originales). Fíjate en:
+   - Subtítulos: posición, tamaño, mayúsculas, color de la palabra activa,
+     con caja o con borde, cuántas palabras por línea.
+   - Letra: ¿palo seco o serif, gruesa o fina, condensada? Busca la más
+     parecida en Google Fonts (no siempre se puede saber la exacta: dilo).
+   - Gráficos: títulos, cajas, flechas, emojis, stickers... ¿qué usan y cada
+     cuánto?
+   - Ritmo: cortes por minuto, cuánto dura cada plano, si usan zooms.
+   - Gancho: qué pasa en los primeros 3 segundos (texto grande, pregunta,
+     imagen impactante).
+   - Colores: compara la paleta con la de `marca.json`.
+   - Cierre: llamada a la acción, tarjeta final, logo.
+3. Escribe o actualiza **`clientes/<c>/estilo.md`**, una guía corta y concreta
+   con títulos: *Subtítulos*, *Letra y colores*, *Gráficos y textos*,
+   *Ritmo y cortes*, *Gancho*, *Imágenes de apoyo*, *Cierre*, *Qué evitar*.
+   Separa lo que viene de la marca ("así lo hace la marca") de las ideas de
+   inspiración ("ideas tomadas de X"). Muéstrale un resumen y pregúntale si
+   está de acuerdo.
+4. Pasa a `marca.json` lo que se pueda: `colores`, `fuente`, `mayusculas`,
+   `subtitulos_estilo`, `palabras_por_linea`, `estilo`, `formato`, `intro`,
+   `cierre`. Lo demás (ritmo, tipo de ganchos, frecuencia de gráficos)
+   lo aplicas tú al planear cada video siguiendo `estilo.md`.
+5. Traduce el ritmo a decisiones: si la marca corta mucho (más de 20 cortes
+   por minuto o planos de menos de 2 s), usa `--umbral-pausa 0.3` y más
+   gráficos o imágenes de apoyo; si es pausada, `--umbral-pausa 0.7` y menos.
+
+### Usar las plantillas en los videos
+- PNG/MOV/WEBM con transparencia → gráfico tipo `superposicion`:
+  `{"tipo": "superposicion", "archivo": "plantillas/rotulo.png", "inicio": 1, "fin": 4}`
+  (`"modo": "pantalla"` por defecto: ocupa todo el cuadro tal como fue diseñada;
+  o `"modo": "posicion"` con `x`, `y` = centro y `tam` = ancho). Si la
+  plantilla tiene un espacio para texto (ej. un rótulo con el nombre), pon un
+  `texto` encima en ese lugar y revisa con una captura que calce.
+- Intro y cierre fijos: en `marca.json`, `"intro": "plantillas/intro.mp4"` y
+  `"cierre": {"archivo": "plantillas/cierre.png", "duracion": 2.5}` (video o
+  imagen). Se agregan al renderizar; en un video concreto se quitan con
+  `"intro": false` / `"cierre": false` en el plan.
+- Gráficas sin transparencia (posts, fotos de producto) → `imagen` en modo
+  `tarjeta` o `completa`.
+- Proyectos de Premiere, After Effects, CapCut o Canva no se pueden abrir
+  directamente: pídele que exporte PNG con transparencia (rótulos, marcos)
+  o MOV/WEBM con canal alfa (animaciones), o un video de intro/cierre.
 
 ## Flujo: hablado a cámara
 
@@ -176,6 +244,8 @@ Tipos:
 - `caja`: dato, tip o cifra (máx. ~10 palabras).
 - `notificacion`: banner tipo celular que baja desde arriba (`app` = nombre
   arriba).
+- `superposicion`: plantilla del cliente con transparencia (ver "Usar las
+  plantillas en los videos").
 - `imagen` / `clip`: material de apoyo. `modo`: `completa` (cubre toda la
   pantalla, con zoom lento en imágenes; `"zoom": 0` lo quita) o `tarjeta`
   (recuadro con borde blanco en `x`,`y`, `tam` = ancho). `transicion`:
@@ -192,13 +262,15 @@ Tipos:
   ajusta la voz.
 - Todo gráfico acepta `"sonido": "pop" | "whoosh" | "swoosh" | "ding" | "click"`
   o `null` para silenciarlo.
-- Opcionales en la raíz: `"logo": false` (sin logo en este video), `"fuente"`.
+- Opcionales en la raíz: `"logo": false` (sin logo en este video), `"fuente"`,
+  `"intro"` / `"cierre"` (archivo, o `false` para quitar los del cliente).
 
 Criterio de editor:
 - Un gráfico cada 3–8 s como máximo; nunca dos en el mismo lugar a la vez.
 - Cada gráfico refuerza lo que se dice o se ve **en ese momento**.
 - Duración típica 1.5–3 s (textos para leer: ~0.4 s por palabra, mínimo 1.5 s).
 - Estilo sobrio → menos gráficos y más limpios; animado → más variedad.
+- Lo que diga `estilo.md` del cliente manda sobre estos criterios generales.
 - No uses emojis en textos (no se pueden dibujar a color).
 
 ## Imágenes y clips de apoyo

@@ -19,5 +19,7 @@
   "volumen_sonidos": 0.35,
   "calidad": "alta",
   "idioma": "es",
-  "modelo_transcripcion": "small"
+  "modelo_transcripcion": "small",
+  "intro": null,
+  "cierre": null
 }

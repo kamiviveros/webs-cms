@@ -31,6 +31,12 @@ se procesa en tu computadora y **no publica nada por ti**.
   cliente. A pantalla completa con zoom suave, o en tarjeta.
 - 🎵 **Música de fondo** que baja sola cuando alguien habla, y **efectos de
   sonido** sutiles en cada animación.
+- 📚 **Aprende el estilo de cada cliente**: le das videos anteriores de la
+  marca, videos de otras marcas que te gustan y sus plantillas o gráficas;
+  los analiza (ritmo de cortes, cómo arrancan, paleta de colores, subtítulos,
+  gráficos) y escribe una guía de estilo que sigue en cada edición.
+- 🧩 **Usa tus plantillas**: PNG o videos con transparencia (rótulos, marcos,
+  stickers) encima del video, y una intro y un cierre fijos por cliente.
 - 👥 **Varios clientes**: cada uno con su logo, colores, letra, estilo
   (sobrio o animado), formato y música. Las entregas quedan separadas por
   cliente.
@@ -77,6 +83,15 @@ se procesa en tu computadora y **no publica nada por ti**.
 4. Aprueba los cortes que te propone.
 5. Recibes el video en **`entrega/<cliente>/`**.
 
+**Para que aprenda el estilo de un cliente**, pon sus videos y gráficas en
+las carpetas `referencias` y `plantillas` del cliente y dile: *"analiza las
+referencias de Café Aroma"*. Te mostrará un resumen de su estilo para que lo
+apruebes.
+
+> Si tus plantillas son de Premiere, After Effects, CapCut o Canva, expórtalas
+> como PNG con fondo transparente (rótulos, marcos) o como video (intro,
+> cierre); el agente no abre esos proyectos directamente.
+
 Después puedes pedirle cambios con tus palabras: *"pon otra imagen en el
 segundo 5"*, *"sube los subtítulos"*, *"sin música"*, *"hazlo también en 4:5
 para el feed"*.
@@ -87,7 +102,10 @@ para el feed"*.
 |---------|----------|
 | `entrada/` | Tu material original (no se modifica). |
 | `entrega/<cliente>/` | Los videos terminados de cada cliente. |
-| `clientes/<cliente>/` | Marca de cada cliente: `marca.json`, logo, `fuentes/`, `musica/`, `sonidos/`. |
+| `clientes/<cliente>/` | Marca de cada cliente: `marca.json`, `estilo.md` (guía de estilo), logo, `fuentes/`, `musica/`, `sonidos/`. |
+| `clientes/<cliente>/referencias/anteriores/` | Videos ya publicados de esa marca. |
+| `clientes/<cliente>/referencias/inspiracion/` | Videos de otras marcas que te gustan (solo como idea, no se copian). |
+| `clientes/<cliente>/plantillas/` | Gráficas, PNG con transparencia, intro, cierre. |
 | `trabajo/` | Archivos de cada edición (imágenes descargadas, capturas...). Se puede borrar. |
 | `herramientas/` | El motor del agente. |
 
@@ -113,6 +131,7 @@ Todo el trabajo lo hace `./editor` (Python + ffmpeg + faster-whisper);
 ./editor quitar-corte <n> 3,5
 ./editor cortar <n> --aprobar todos|ninguno|1,2,5-9 [--excluir 3] [--formato 9:16|4:5|1:1|16:9|original] [--centro-x 0.5]
 ./editor escenas <n> [--umbral 0.3] [--cada 2]
+./editor analizar-referencias [archivos...] --cliente x [--transcribir] [--repetir]
 ./editor buscar <n> "consulta" [--tipo foto|video] [--n 8] [--fuente pexels|pixabay]
 ./editor usar-recurso <n> <id>...   |   ./editor agregar-recurso <n> archivo...
 ./editor plantilla-plan <n>

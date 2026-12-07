@@ -1,4 +1,9 @@
 Una carpeta por cliente. El agente las crea por ti cuando le dices "nuevo cliente".
-Dentro de cada una: marca.json (colores, letra, estilo), el logo, y las carpetas
-fuentes/ (tipografías), musica/ (música de fondo) y sonidos/ (efectos propios).
+Dentro de cada una:
+  marca.json            colores, letra, estilo, intro y cierre
+  estilo.md             guía de estilo que escribe el agente al analizar referencias
+  referencias/anteriores/   videos ya publicados de la marca
+  referencias/inspiracion/  videos de otras marcas que te gustan (solo ideas)
+  plantillas/           gráficas, PNG con transparencia, intro, cierre
+  fuentes/ musica/ sonidos/
 Mira _ejemplo/marca.json para ver todas las opciones.
