@@ -65,3 +65,13 @@ That's it! The Docker instance will help you get up and running quickly while al
 ## Questions
 
 If you have any issues or questions, reach out to us on [Discord](https://discord.com/invite/payload) or start a [GitHub discussion](https://github.com/payloadcms/payload/discussions).
+
+## Espacio de trabajo (`/workspace`)
+
+Un editor de notas estilo Notion que vive en `src/workspace/` y se sirve en `/workspace`. Funciona por completo en el navegador (los datos se guardan en `localStorage`), así que no necesita la base de datos.
+
+- Páginas anidadas en la barra lateral (arrastrar para reordenar o anidar), favoritos, papelera con restauración, búsqueda (`Ctrl/⌘ + K`) y modo oscuro.
+- Editor por bloques: texto, encabezados, listas, tareas, desplegables, citas, destacados, divisores, código y subpáginas.
+- Menú `/`, atajos de Markdown (`#`, `-`, `1.`, `[]`, `>`, `"`, `---`, ` ``` `), `Tab`/`Shift+Tab` para anidar, barra de formato al seleccionar texto, arrastrar bloques con el asa `⋮⋮`.
+- Bases de datos con vista de tabla y tablero (kanban), propiedades de texto, número, selección, casilla y fecha.
+- Iconos, portadas, exportación a Markdown y copia de seguridad en JSON.
