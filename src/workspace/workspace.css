@@ -2351,3 +2351,118 @@ button.ws-tline-speaker:hover {
     flex-wrap: wrap;
   }
 }
+
+/* Mobile sidebar backdrop */
+.ws-sidebar-backdrop {
+  display: none;
+}
+@media (max-width: 640px) {
+  .ws-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 49;
+    background: rgba(15, 15, 15, 0.35);
+  }
+}
+
+/* AI settings dialog */
+.ws-dialog {
+  width: min(520px, calc(100vw - 32px));
+  background: var(--ws-pop);
+  border-radius: 12px;
+  box-shadow: var(--ws-shadow);
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+}
+.ws-dialog p {
+  margin: 0;
+}
+.ws-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+}
+.ws-ai-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--ws-hover);
+}
+.ws-ai-ok {
+  background: var(--b-green);
+}
+.ws-ai-warn {
+  background: var(--b-yellow);
+}
+.ws-ai-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+.ws-ai-ok .ws-ai-dot {
+  background: var(--c-green);
+  opacity: 1;
+}
+.ws-ai-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ws-ai-label {
+  font-weight: 600;
+  font-size: 13px;
+  margin-top: 4px;
+}
+.ws-ai-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px !important;
+  border: 1px solid var(--ws-border) !important;
+  border-radius: 6px;
+  background: var(--ws-bg) !important;
+}
+.ws-ai-help {
+  font-size: 12px;
+  color: var(--ws-muted, #787774);
+  line-height: 1.5;
+}
+.ws-meeting-notice .ws-notice-btn {
+  font-size: 12px !important;
+  opacity: 1 !important;
+  padding: 2px 8px !important;
+  flex-shrink: 0;
+  align-self: center;
+}
+.ws-meeting-notice > span {
+  flex: 1;
+}
+
+.ws-source-select {
+  height: 30px;
+  padding: 0 6px !important;
+  border: 1px solid var(--ws-border) !important;
+  border-radius: 6px;
+  background: var(--ws-bg) !important;
+  color: inherit;
+  font-size: 13px !important;
+  max-width: 190px;
+}
+@media (max-width: 640px) {
+  .ws-meeting-head {
+    flex-wrap: wrap;
+  }
+  .ws-meeting-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}

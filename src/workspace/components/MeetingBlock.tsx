@@ -2,7 +2,10 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 
+import { openAiSettings } from '../ai'
 import {
+  callAudioSupported,
+  captureCallAudio,
   emptyMeeting,
   formatClock,
   parseTranscript,
@@ -44,21 +47,32 @@ export function MeetingBlock({
   const meeting = block.meeting ?? emptyMeeting()
   const meetingRef = useRef(meeting)
   meetingRef.current = meeting
-  const setMeeting = (patch: Partial<MeetingData>) => onChange({ meeting: { ...meetingRef.current, ...patch } })
+  // Keep the ref ahead of React so two updates in the same tick (e.g. the mic
+  // and the call audio both finishing a phrase) don't overwrite each other.
+  const commit = (next: MeetingData) => {
+    meetingRef.current = next
+    onChange({ meeting: next })
+  }
+  const setMeeting = (patch: Partial<MeetingData>) => commit({ ...meetingRef.current, ...patch })
 
   const [tab, setTab] = useState<'summary' | 'transcript'>(meeting.summary ? 'summary' : 'transcript')
   const [recording, setRecording] = useState(false)
-  const [interim, setInterim] = useState('')
+  const [micInterim, setMicInterim] = useState('')
+  const [callInterim, setCallInterim] = useState('')
+  const interim = [callInterim, micInterim].filter(Boolean).join(' · ')
+  const [source, setSource] = useState<'mic' | 'call'>('mic')
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [needsSetup, setNeedsSetup] = useState(false)
   const [speaker, setSpeaker] = useState('Yo')
   const [now, setNow] = useState(Date.now())
   const [query, setQuery] = useState('')
   const [importOpen, setImportOpen] = useState<Anchor | null>(null)
   const [sendOpen, setSendOpen] = useState<Anchor | null>(null)
   const [moreOpen, setMoreOpen] = useState<Anchor | null>(null)
-  const recorder = useRef<Recorder | null>(null)
+  const recorders = useRef<Recorder[]>([])
+  const callStream = useRef<MediaStream | null>(null)
   const segmentStart = useRef(0)
   const speakerRef = useRef(speaker)
   speakerRef.current = speaker
@@ -73,11 +87,20 @@ export function MeetingBlock({
   }, [recording])
 
   // Stop the microphone if the block goes away mid-recording.
-  useEffect(() => () => recorder.current?.stop(), [])
+  useEffect(
+    () => () => {
+      recorders.current.forEach((r) => r.stop())
+      callStream.current?.getTracks().forEach((t) => t.stop())
+    },
+    [],
+  )
 
   useEffect(() => {
     if (recording && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight
   }, [meeting.transcript.length, interim, recording])
+
+  const [callSupported, setCallSupported] = useState(false)
+  useEffect(() => setCallSupported(callAudioSupported()), [])
 
   const speakers = useMemo(() => {
     const set = new Set<string>(['Yo'])
@@ -85,7 +108,7 @@ export function MeetingBlock({
     return [...set]
   }, [meeting.transcript])
 
-  const start = () => {
+  const start = async () => {
     setError(null)
     if (!speechSupported()) {
       setError(
@@ -93,34 +116,100 @@ export function MeetingBlock({
       )
       return
     }
+    let track: MediaStreamTrack | undefined
+    if (source === 'call') {
+      try {
+        const cap = await captureCallAudio()
+        callStream.current = cap.stream
+        track = cap.track
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : ''
+        setError(
+          /Permission|NotAllowed|denied/i.test(msg) || !msg
+            ? 'No se compartió ninguna pestaña. Para transcribir la llamada, elige la pestaña de Meet/Zoom/Teams y activa compartir su audio.'
+            : msg,
+        )
+        return
+      }
+    }
+
     segmentStart.current = Date.now()
     const base = meetingRef.current.durationMs
-    const r = startRecognition({
-      lang: meetingRef.current.lang,
-      onFinal: (text) => {
-        const m = meetingRef.current
-        const at = base + (Date.now() - segmentStart.current)
-        const line = { id: uid(), at, speaker: speakerRef.current, text: text[0].toUpperCase() + text.slice(1) }
-        onChange({ meeting: { ...m, transcript: [...m.transcript, line] } })
-      },
-      onInterim: setInterim,
+    const append = (speakerName: string, text: string) => {
+      const m = meetingRef.current
+      const at = base + (Date.now() - segmentStart.current)
+      const line = { id: uid(), at, speaker: speakerName, text: text[0].toUpperCase() + text.slice(1) }
+      commit({ ...m, transcript: [...m.transcript, line] })
+    }
+    const lang = meetingRef.current.lang
+    const started: Recorder[] = []
+
+    if (track) {
+      const r = startRecognition({
+        lang,
+        track,
+        onFinal: (text) => append(CALL_SPEAKER, text),
+        onInterim: setCallInterim,
+        onError: (msg) => {
+          setError(msg)
+          stop(false)
+        },
+      })
+      if (!r) {
+        callStream.current?.getTracks().forEach((t) => t.stop())
+        return
+      }
+      started.push(r)
+      track.addEventListener('ended', () => {
+        setNotice('Se dejó de compartir la pestaña: transcripción en pausa.')
+        stop(false)
+      })
+    }
+
+    // Microphone: your own voice. With a call it runs alongside the tab audio;
+    // if the browser keeps aborting one session for the other, keep only the call.
+    const aborts: number[] = []
+    const mic = startRecognition({
+      lang,
+      onFinal: (text) => append(speakerRef.current, text),
+      onInterim: setMicInterim,
       onError: (msg) => {
         setError(msg)
-        if (/permiso/.test(msg)) stop(false)
+        if (/permiso/.test(msg) && !track) stop(false)
+      },
+      onAborted: () => {
+        if (!track) return
+        const now = Date.now()
+        aborts.push(now)
+        while (aborts.length && now - aborts[0] > 15000) aborts.shift()
+        if (aborts.length >= 3) {
+          mic?.stop()
+          recorders.current = recorders.current.filter((x) => x !== mic)
+          setMicInterim('')
+          setNotice(
+            'Tu navegador no permite transcribir el micrófono y la llamada a la vez: solo se transcribe el audio de la llamada.',
+          )
+        }
       },
     })
-    if (!r) return
-    recorder.current = r
+    if (mic) started.push(mic)
+    if (!started.length) return
+
+    recorders.current = started
     setTab('transcript')
     setRecording(true)
     setNow(Date.now())
   }
 
   const stop = (finish: boolean) => {
-    recorder.current?.stop()
-    recorder.current = null
-    setInterim('')
-    if (recording) setMeeting({ durationMs: meetingRef.current.durationMs + (Date.now() - segmentStart.current) })
+    const wasRecording = recorders.current.length > 0
+    recorders.current.forEach((r) => r.stop())
+    recorders.current = []
+    callStream.current?.getTracks().forEach((t) => t.stop())
+    callStream.current = null
+    setMicInterim('')
+    setCallInterim('')
+    if (wasRecording) setMeeting({ durationMs: meetingRef.current.durationMs + (Date.now() - segmentStart.current) })
     setRecording(false)
     if (finish && meetingRef.current.transcript.length) void summarize()
   }
@@ -133,10 +222,11 @@ export function MeetingBlock({
     }
     setBusy(true)
     setNotice(null)
-    const { summary, notice: n } = await summarizeMeeting(m)
+    const { summary, notice: n, needsSetup: ns } = await summarizeMeeting(m)
     setBusy(false)
+    setNeedsSetup(!!ns)
     if (n) setNotice(n)
-    onChange({ meeting: { ...meetingRef.current, summary } })
+    commit({ ...meetingRef.current, summary })
     setTab('summary')
   }
 
@@ -204,9 +294,23 @@ export function MeetingBlock({
         </div>
         <div className="ws-meeting-actions">
           {!recording ? (
-            <button type="button" className="ws-btn-primary" onClick={start}>
-              {meeting.transcript.length ? 'Reanudar' : 'Empezar a transcribir'}
-            </button>
+            <>
+              <select
+                className="ws-source-select"
+                value={source}
+                onChange={(e) => setSource(e.target.value as 'mic' | 'call')}
+                title="Qué audio transcribir"
+                aria-label="Qué audio transcribir"
+              >
+                <option value="mic">🎤 Micrófono</option>
+                <option value="call" disabled={!callSupported}>
+                  🔊 Llamada + micrófono{callSupported ? '' : ' (requiere Chrome o Edge)'}
+                </option>
+              </select>
+              <button type="button" className="ws-btn-primary" onClick={() => void start()}>
+                {meeting.transcript.length ? 'Reanudar' : 'Empezar a transcribir'}
+              </button>
+            </>
           ) : (
             <>
               <button type="button" className="ws-btn-ghost" onClick={() => stop(false)}>
@@ -226,7 +330,12 @@ export function MeetingBlock({
       {error && <div className="ws-meeting-error">{error}</div>}
       {notice && (
         <div className="ws-meeting-notice">
-          {notice}
+          <span>{notice}</span>
+          {needsSetup && (
+            <button type="button" className="ws-btn-primary ws-notice-btn" onClick={openAiSettings}>
+              Configurar IA
+            </button>
+          )}
           <button type="button" onClick={() => setNotice(null)} aria-label="Cerrar aviso">
             ✕
           </button>
@@ -281,12 +390,18 @@ export function MeetingBlock({
             {meeting.transcript.length === 0 && !interim && (
               <div className="ws-meeting-empty">
                 <p>
-                  Pulsa <b>Empezar a transcribir</b> para convertir en texto lo que se dice en la reunión usando el micrófono.
-                  Cambia de persona con los botones de arriba para atribuir cada intervención.
+                  Pulsa <b>Empezar a transcribir</b> para convertir en texto lo que se dice. Con <b>🎤 Micrófono</b> se
+                  transcribe lo que capta tu micrófono; cambia de persona con los botones de arriba para atribuir cada
+                  intervención.
+                </p>
+                <p>
+                  Para una videollamada en el navegador elige <b>🔊 Llamada + micrófono</b>: comparte la pestaña de
+                  Meet, Zoom o Teams con su audio y se transcriben las dos partes, tu voz como «Yo» y la de los demás
+                  como «Participantes». Usa auriculares para que tu micrófono no repita lo que dicen los demás.
                 </p>
                 <p className="ws-muted">
-                  ¿La llamada fue por Zoom, Meet o Teams? Usa <b>⋯ → Importar transcripción</b> para pegar o subir su
-                  archivo (.vtt, .srt o .txt).
+                  ¿La llamada ya terminó o fue en la app de escritorio? Usa <b>⋯ → Importar transcripción</b> para pegar
+                  o subir su archivo (.vtt, .srt o .txt).
                 </p>
               </div>
             )}
@@ -618,3 +733,6 @@ function ImportPanel({
     </Popover>
   )
 }
+
+/** Speaker label for lines transcribed from the shared call audio. */
+const CALL_SPEAKER = 'Participantes'

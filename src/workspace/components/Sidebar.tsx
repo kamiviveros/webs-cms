@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from 'react'
 
+import { openAiSettings } from '../ai'
 import { normalize } from '../constants'
 import { HOME, useStore } from '../store'
 import { TEMPLATES } from '../templates'
@@ -111,6 +112,10 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
         >
           <span className="ws-side-icon">🎙️</span>
           <span>Nueva reunión</span>
+        </button>
+        <button type="button" className="ws-side-item" onClick={openAiSettings}>
+          <span className="ws-side-icon">✨</span>
+          <span>Configurar IA</span>
         </button>
       </div>
 

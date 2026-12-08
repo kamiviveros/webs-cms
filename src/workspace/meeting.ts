@@ -1,3 +1,4 @@
+import { aiHeaders } from './ai'
 import { uid } from './store'
 import type { ActionItem, MeetingData, MeetingSummary, TranscriptLine } from './types'
 
@@ -22,7 +23,7 @@ interface Recognition {
   onresult: ((e: SpeechEvent) => void) | null
   onerror: ((e: { error: string }) => void) | null
   onend: (() => void) | null
-  start: () => void
+  start: (track?: MediaStreamTrack) => void
   stop: () => void
 }
 
@@ -43,9 +44,13 @@ export interface Recorder {
  */
 export function startRecognition(opts: {
   lang: string
+  /** Audio to transcribe instead of the microphone (e.g. a shared call tab). */
+  track?: MediaStreamTrack
   onFinal: (text: string) => void
   onInterim: (text: string) => void
   onError: (message: string) => void
+  /** Called when the browser aborts the session (e.g. another one started). */
+  onAborted?: () => void
 }): Recorder | null {
   const w = window as unknown as Record<string, RecognitionCtor | undefined>
   const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition
@@ -70,10 +75,18 @@ export function startRecognition(opts: {
       opts.onInterim(interim.trim())
     }
     rec.onerror = (e) => {
-      if (e.error === 'no-speech' || e.error === 'aborted') return
+      if (e.error === 'no-speech') return
+      if (e.error === 'aborted') {
+        opts.onAborted?.()
+        return
+      }
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         active = false
-        opts.onError('No hay permiso para usar el micrófono. Actívalo en el navegador e inténtalo de nuevo.')
+        opts.onError(
+          opts.track
+            ? 'El navegador no permitió transcribir el audio de la llamada.'
+            : 'No hay permiso para usar el micrófono. Actívalo en el navegador e inténtalo de nuevo.',
+        )
         return
       }
       if (e.error === 'network') {
@@ -92,7 +105,16 @@ export function startRecognition(opts: {
         }
       }
     }
-    rec.start()
+    if (opts.track) {
+      if (opts.track.readyState === 'ended') {
+        active = false
+        opts.onError('Se dejó de compartir el audio de la llamada.')
+        return
+      }
+      rec.start(opts.track)
+    } else {
+      rec.start()
+    }
   }
 
   try {
@@ -107,6 +129,38 @@ export function startRecognition(opts: {
       rec?.stop()
     },
   }
+}
+
+/**
+ * Transcribing a shared tab needs SpeechRecognition.start(MediaStreamTrack),
+ * which only recent Chromium browsers (Chrome, Edge) implement.
+ */
+export const callAudioSupported = (): boolean => {
+  if (typeof navigator === 'undefined' || !speechSupported()) return false
+  if (!navigator.mediaDevices?.getDisplayMedia) return false
+  const m = navigator.userAgent.match(/Chrom(?:e|ium)\/(\d+)/)
+  return !!m && Number(m[1]) >= 135
+}
+
+/**
+ * Asks the user to share the tab (or window/screen) where the call is running,
+ * with its audio. Returns the stream; its audio track feeds the recogniser.
+ */
+export async function captureCallAudio(): Promise<{ stream: MediaStream; track: MediaStreamTrack }> {
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: true,
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  } as DisplayMediaStreamOptions)
+  const track = stream.getAudioTracks()[0]
+  if (!track) {
+    stream.getTracks().forEach((t) => t.stop())
+    throw new Error(
+      'No se compartió audio. Vuelve a intentarlo, elige la pestaña de la llamada y activa "Compartir también el audio de la pestaña".',
+    )
+  }
+  // Only the audio is needed; keep the video track (stopping it can end the share) but idle.
+  stream.getVideoTracks().forEach((t) => (t.enabled = false))
+  return { stream, track }
 }
 
 // ---------------------------------------------------------------------------
@@ -213,6 +267,38 @@ const DECISION = /\b(decid\w*|acord\w*|aprob\w*|qued\w* en|nos quedamos con|vamo
 const ACTION =
   /\b(tengo que|tienes que|tiene que|hay que|debe\w*|me encargo|se encarga\w*|te encargas|va a|voy a|vas a|pendiente|enviar|mandar|preparar|revisar|llamar|agendar|actualizar|crear|terminar|entregar|will|todo|to do|action item)\b/i
 
+/** First-person commitments ("mañana envío el informe", "yo reviso el presupuesto"). */
+const COMMIT =
+  /\b(me encargo|me ocupo|voy a|tengo que|lo hago|envío|mando|reviso|preparo|llamo|agendo|actualizo|termino|entrego|escribo|organizo|confirmo|comparto|subo)\b/i
+
+const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+
+/** Due date mentioned in a sentence ("hoy", "mañana", "el viernes", "la próxima semana"), as YYYY-MM-DD. */
+export function dueFromText(text: string, from = new Date()): string | undefined {
+  const t = text.toLowerCase()
+  const iso = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const plus = (n: number) => {
+    const d = new Date(from)
+    d.setDate(d.getDate() + n)
+    return iso(d)
+  }
+  if (/\bpasado mañana\b/.test(t)) return plus(2)
+  if (/\bmañana\b/.test(t)) return plus(1)
+  if (/\b(hoy|esta tarde|esta noche)\b/.test(t)) return plus(0)
+  const wd = t.match(/\b(lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\b/)
+  if (wd) {
+    const name = wd[1].replace('miercoles', 'miércoles').replace('sabado', 'sábado')
+    const target = WEEKDAYS.indexOf(name)
+    let diff = (target - from.getDay() + 7) % 7
+    if (diff === 0) diff = 7
+    return plus(diff)
+  }
+  if (/\b(la )?(próxima|proxima|siguiente) semana\b/.test(t)) return plus(7)
+  if (/\bfin de mes\b/.test(t)) return iso(new Date(from.getFullYear(), from.getMonth() + 1, 0))
+  return undefined
+}
+
 /** Offline, extractive summary used when Claude isn't configured. */
 export function localSummary(lines: TranscriptLine[]): MeetingSummary {
   const sentences = sentencesOf(lines)
@@ -234,12 +320,12 @@ export function localSummary(lines: TranscriptLine[]): MeetingSummary {
     .map((x) => x.s)
   const decisions = sentences.filter((x) => DECISION.test(x.s)).map((x) => x.s).slice(0, 6)
   const actionItems: ActionItem[] = sentences
-    .filter((x) => ACTION.test(x.s) && !DECISION.test(x.s))
+    .filter((x) => (ACTION.test(x.s) || COMMIT.test(x.s)) && !DECISION.test(x.s))
     .slice(0, 8)
     .map((x) => {
       const owner = x.s.match(/\b([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+) (?:se encarga|va a|tiene que|debe)/)?.[1]
-      const firstPerson = /\b(me encargo|voy a|tengo que)\b/i.test(x.s)
-      return { task: x.s, owner: owner ?? (firstPerson ? x.speaker : undefined) }
+      const firstPerson = COMMIT.test(x.s)
+      return { task: x.s, owner: owner ?? (firstPerson && x.speaker !== 'Participantes' ? x.speaker : undefined), due: dueFromText(x.s) }
     })
   const speakers = [...new Set(lines.map((l) => l.speaker))]
   const duration = lines.length ? lines[lines.length - 1].at : 0
@@ -249,7 +335,7 @@ export function localSummary(lines: TranscriptLine[]): MeetingSummary {
   return { overview, keyPoints, decisions, actionItems, source: 'local', createdAt: Date.now() }
 }
 
-export type SummaryResult = { summary: MeetingSummary; notice?: string }
+export type SummaryResult = { summary: MeetingSummary; notice?: string; needsSetup?: boolean }
 
 /** Asks the server (Claude) for a summary; falls back to the offline one. */
 export async function summarizeMeeting(meeting: MeetingData): Promise<SummaryResult> {
@@ -257,7 +343,7 @@ export async function summarizeMeeting(meeting: MeetingData): Promise<SummaryRes
   try {
     const res = await fetch('/workspace/api/summarize', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...aiHeaders() },
       body: JSON.stringify({
         title: meeting.title,
         transcript,
@@ -271,11 +357,16 @@ export async function summarizeMeeting(meeting: MeetingData): Promise<SummaryRes
     const err = (await res.json().catch(() => ({}))) as { error?: string }
     const notice =
       err.error === 'no_credentials'
-        ? 'Claude no está configurado en el servidor (falta ANTHROPIC_API_KEY): se generó un resumen básico sin IA.'
-        : err.error === 'rate_limited'
+        ? 'La IA no está configurada: se generó un resumen básico sin IA. Pulsa "Configurar IA" para activar los resúmenes de Claude.'
+        : err.error === 'invalid_key'
+          ? 'La clave de Claude guardada no es válida: se generó un resumen básico. Revísala en "Configurar IA".'
+          : err.error === 'api_unreachable'
+            ? 'El servidor no pudo conectar con Claude: se generó un resumen básico. Inténtalo de nuevo más tarde.'
+            : err.error === 'rate_limited'
           ? 'Claude está recibiendo demasiadas peticiones: se generó un resumen básico. Vuelve a intentarlo en un momento.'
           : `No se pudo usar Claude (${err.error ?? res.status}): se generó un resumen básico.`
-    return { summary: localSummary(meeting.transcript), notice }
+    const needsSetup = err.error === 'no_credentials' || err.error === 'invalid_key'
+    return { summary: localSummary(meeting.transcript), notice, needsSetup }
   } catch {
     return {
       summary: localSummary(meeting.transcript),

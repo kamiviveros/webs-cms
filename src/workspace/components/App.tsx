@@ -2,9 +2,11 @@
 
 import React, { useEffect, useMemo, useState } from 'react'
 
+import { OPEN_AI_SETTINGS } from '../ai'
 import { htmlToText } from '../caret'
 import { normalize } from '../constants'
 import { HOME, StoreProvider, useStore } from '../store'
+import { AiSettings } from './AiSettings'
 import { Home } from './Home'
 import type { Page } from '../types'
 import { PageView, timeAgo, Topbar } from './PageView'
@@ -22,6 +24,13 @@ function Shell() {
   const store = useStore()
   const { state } = store
   const [search, setSearch] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
+
+  useEffect(() => {
+    const open = () => setAiOpen(true)
+    window.addEventListener(OPEN_AI_SETTINGS, open)
+    return () => window.removeEventListener(OPEN_AI_SETTINGS, open)
+  }, [])
   const page = state.currentId ? state.pages[state.currentId] : undefined
 
   useEffect(() => {
@@ -44,6 +53,13 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [store])
 
+  // On phones the sidebar overlays the page: start closed and close it after
+  // navigating so the chosen page is visible.
+  const isNarrow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches
+  useEffect(() => {
+    if (isNarrow()) store.setState((s) => (s.sidebarOpen ? { ...s, sidebarOpen: false } : s))
+  }, [state.currentId]) // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     document.title = page
       ? `${page.icon ? `${page.icon} ` : ''}${page.title || 'Sin título'}`
@@ -55,6 +71,13 @@ function Shell() {
   return (
     <div className="ws-root">
       {state.sidebarOpen && <Sidebar onSearch={() => setSearch(true)} />}
+      {state.sidebarOpen && (
+        <div
+          className="ws-sidebar-backdrop"
+          onClick={() => store.setState((s) => ({ ...s, sidebarOpen: false }))}
+          aria-hidden
+        />
+      )}
       <main className="ws-main">
         {state.currentId === HOME ? (
           <>
@@ -102,6 +125,7 @@ function Shell() {
         )}
       </main>
       {search && <SearchModal onClose={() => setSearch(false)} />}
+      {aiOpen && <AiSettings onClose={() => setAiOpen(false)} />}
     </div>
   )
 }

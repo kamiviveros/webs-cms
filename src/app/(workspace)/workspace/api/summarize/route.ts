@@ -2,12 +2,14 @@ import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 import { z } from 'zod'
 
+import { clientFor } from '../client'
+
 /**
  * Summarises a meeting transcript with Claude.
  *
- * Credentials come from the environment (ANTHROPIC_API_KEY, or an `ant auth login`
- * profile). Without them this returns 503 and the client falls back to its
- * offline summary.
+ * Credentials: a key sent by the browser ("Configurar IA"), else the server's
+ * environment (ANTHROPIC_API_KEY or an `ant auth login` profile). Without them
+ * this returns 503 and the client falls back to its offline summary.
  */
 
 const MeetingSummarySchema = z.object({
@@ -48,12 +50,9 @@ export async function POST(req: Request) {
     return Response.json({ error: 'transcript_too_long', max: MAX_CHARS }, { status: 413 })
   }
 
-  let client: Anthropic
-  try {
-    client = new Anthropic()
-  } catch {
-    return Response.json({ error: 'no_credentials' }, { status: 503 })
-  }
+  const c = clientFor(req)
+  if (!c) return Response.json({ error: 'no_credentials' }, { status: 503 })
+  const { client, via } = c
 
   const today = body.date ?? new Date().toISOString().slice(0, 10)
   try {
@@ -91,10 +90,13 @@ export async function POST(req: Request) {
     })
   } catch (error) {
     if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-      return Response.json({ error: 'no_credentials' }, { status: 503 })
+      return Response.json({ error: via === 'browser' ? 'invalid_key' : 'no_credentials' }, { status: 503 })
     }
     if (error instanceof Anthropic.RateLimitError) {
       return Response.json({ error: 'rate_limited' }, { status: 429 })
+    }
+    if (error instanceof Anthropic.APIConnectionError) {
+      return Response.json({ error: 'api_unreachable' }, { status: 502 })
     }
     if (error instanceof Anthropic.APIError) {
       return Response.json({ error: 'api_error', status: error.status }, { status: 502 })
