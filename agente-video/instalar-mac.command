@@ -24,6 +24,9 @@ brew install ffmpeg python@3.12
 
 # 3. Entorno de Python del agente
 PY="$(brew --prefix python@3.12)/bin/python3.12"
+# En algunas Mac, pip falla al leer la versión de macOS para usar los
+# certificados del sistema; esto le hace usar sus propios certificados.
+export PIP_USE_DEPRECATED=legacy-certs
 echo "→ Preparando el agente..."
 if ! .venv/bin/python -m pip --version >/dev/null 2>&1; then
   rm -rf .venv
