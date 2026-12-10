@@ -30,11 +30,11 @@ export PIP_USE_DEPRECATED=legacy-certs
 echo "→ Preparando el agente..."
 if ! .venv/bin/python -m pip --version >/dev/null 2>&1; then
   rm -rf .venv
-  if ! "$PY" -m venv .venv; then
-    # A veces el pip incluido en Python falla: se instala pip aparte.
+  "$PY" -m venv --without-pip .venv
+  # Arreglo para Mac donde Python no lee bien la versión de macOS.
+  cp herramientas/sitecustomize.py "$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/"
+  if ! .venv/bin/python -m ensurepip --upgrade; then
     echo "→ Reintentando de otra forma..."
-    rm -rf .venv
-    "$PY" -m venv --without-pip .venv
     curl -fsSL https://bootstrap.pypa.io/get-pip.py -o "$TMPDIR/get-pip.py"
     .venv/bin/python "$TMPDIR/get-pip.py"
   fi
