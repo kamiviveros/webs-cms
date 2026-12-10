@@ -22,27 +22,17 @@ fi
 echo "→ Instalando ffmpeg y Python..."
 brew install ffmpeg python@3.12
 
-# 3. Entorno de Python del agente
-PY="$(brew --prefix python@3.12)/bin/python3.12"
-# En algunas Mac, pip falla al leer la versión de macOS para usar los
-# certificados del sistema; esto le hace usar sus propios certificados.
-export PIP_USE_DEPRECATED=legacy-certs
+# 3. Entorno de Python del agente (con uv, que funciona también en macOS nuevos)
 echo "→ Preparando el agente..."
-if ! .venv/bin/python -m pip --version >/dev/null 2>&1; then
-  rm -rf .venv
-  "$PY" -m venv --without-pip .venv
-  # Arreglo para Mac donde Python no lee bien la versión de macOS.
-  SP="$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
-  cp herramientas/arreglo_mac.py "$SP/"
-  echo "import arreglo_mac" > "$SP/arreglo_mac.pth"
-  if ! .venv/bin/python -m ensurepip --upgrade; then
-    echo "→ Reintentando de otra forma..."
-    curl -fsSL https://bootstrap.pypa.io/get-pip.py -o "$TMPDIR/get-pip.py"
-    .venv/bin/python "$TMPDIR/get-pip.py"
-  fi
+if [ ! -x "$HOME/.local/bin/uv" ] && ! command -v uv >/dev/null 2>&1; then
+  curl -LsSf https://astral.sh/uv/install.sh | sh
 fi
-.venv/bin/python -m pip install --upgrade pip >/dev/null
-.venv/bin/python -m pip install -r requirements.txt
+UV="$(command -v uv || echo "$HOME/.local/bin/uv")"
+if ! .venv/bin/python -c "import numpy, faster_whisper" >/dev/null 2>&1; then
+  rm -rf .venv
+  "$UV" venv --python 3.12 .venv
+  "$UV" pip install --python .venv/bin/python -r requirements.txt
+fi
 chmod +x editor
 
 # 4. Efectos de sonido y modelo de transcripción
