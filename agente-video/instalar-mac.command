@@ -25,7 +25,17 @@ brew install ffmpeg python@3.12
 # 3. Entorno de Python del agente
 PY="$(brew --prefix python@3.12)/bin/python3.12"
 echo "→ Preparando el agente..."
-"$PY" -m venv .venv
+if ! .venv/bin/python -m pip --version >/dev/null 2>&1; then
+  rm -rf .venv
+  if ! "$PY" -m venv .venv; then
+    # A veces el pip incluido en Python falla: se instala pip aparte.
+    echo "→ Reintentando de otra forma..."
+    rm -rf .venv
+    "$PY" -m venv --without-pip .venv
+    curl -fsSL https://bootstrap.pypa.io/get-pip.py -o "$TMPDIR/get-pip.py"
+    .venv/bin/python "$TMPDIR/get-pip.py"
+  fi
+fi
 .venv/bin/python -m pip install --upgrade pip >/dev/null
 .venv/bin/python -m pip install -r requirements.txt
 chmod +x editor
