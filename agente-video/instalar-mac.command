@@ -32,7 +32,9 @@ if ! .venv/bin/python -m pip --version >/dev/null 2>&1; then
   rm -rf .venv
   "$PY" -m venv --without-pip .venv
   # Arreglo para Mac donde Python no lee bien la versión de macOS.
-  cp herramientas/sitecustomize.py "$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/"
+  SP="$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+  cp herramientas/arreglo_mac.py "$SP/"
+  echo "import arreglo_mac" > "$SP/arreglo_mac.pth"
   if ! .venv/bin/python -m ensurepip --upgrade; then
     echo "→ Reintentando de otra forma..."
     curl -fsSL https://bootstrap.pypa.io/get-pip.py -o "$TMPDIR/get-pip.py"

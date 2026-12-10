@@ -1,6 +1,7 @@
 # Arreglo para algunas Mac: Python no logra leer la versión de macOS
 # (platform.mac_ver() devuelve vacío) y pip falla. Aquí se completa con sw_vers.
-# El instalador de Mac copia este archivo dentro de .venv.
+# El instalador de Mac lo copia dentro de .venv junto a arreglo_mac.pth,
+# que hace que Python lo cargue siempre al arrancar.
 import platform
 import subprocess
 
