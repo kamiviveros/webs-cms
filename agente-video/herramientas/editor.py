@@ -511,8 +511,13 @@ def filtro_hdr(info: dict) -> list[str]:
     if not info.get("hdr"):
         return []
     if not tiene_zscale():
-        print("⚠️  El video es HDR y este ffmpeg no puede convertirlo; los colores podrían verse apagados.")
-        return []
+        # Plan B sin zscale (p. ej. el ffmpeg de Homebrew): conversión de color
+        # aproximada. Va muy bien con HLG (iPhone); en PQ puede quedar algo plano.
+        if info["hdr"] != "arib-std-b67":
+            print("⚠️  Video HDR (PQ): conversión aproximada, revisa los colores en la vista previa.")
+        return ["format=yuv420p10le",
+                "colorspace=all=bt709:iall=bt2020:itrc=bt2020-10:fast=0:format=yuv420p",
+                "eq=saturation=1.08"]
     tin = info["hdr"]
     return [
         f"zscale=tin={tin}:min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=203",
@@ -1948,7 +1953,7 @@ def cmd_verificar(args) -> None:
         ok &= bool(shutil.which(prog))
         print(f"{estado} {prog}")
     if ok:
-        print("✅ conversión HDR" if tiene_zscale() else "⚠️  sin conversión HDR (zscale): videos HDR podrían verse apagados")
+        print("✅ conversión HDR" if tiene_zscale() else "✅ conversión HDR (básica)")
     try:
         import faster_whisper  # noqa: F401
         print("✅ faster-whisper (transcripción)")
